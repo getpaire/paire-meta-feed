@@ -8,7 +8,7 @@ decide **which image, gallery and video** each catalog item shows in ads.
 **The feed URL** (this is what Commerce Manager points at):
 
 ```
-https://ny1k.github.io/paire-meta-feed/feed.xml
+https://getpaire.github.io/paire-meta-feed/feed.xml
 ```
 
 Everything else about a catalog item — title, price, availability, links —
@@ -20,8 +20,9 @@ items by the numeric Shopify variant ID.
 
 ## Forcing a rebuild right now
 
-The feed rebuilds itself every hour. To rebuild immediately (e.g. after the
-merch team changes an image):
+The feed rebuilds itself on an hourly schedule — but GitHub runs schedules on
+a best-effort basis, so in practice it rebuilds a few times a day. To rebuild
+immediately (e.g. after the merch team changes an image):
 
 1. Open the repository on GitHub → **Actions** tab.
 2. Click **Build & publish feed** in the left sidebar.
@@ -90,8 +91,43 @@ the log. The common causes:
   **Settings → Secrets and variables → Actions** → update
   `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`. (If the app was
   uninstalled, reinstall it from the app's Home page first.)
+- **"The Meta feed has been identical for N days"** — the freshness check.
+  The feed *was* published, but it hasn't changed in over a week, which is
+  unusual for a live catalogue. Check the **Generate feed** step's log
+  (item counts, "needs a tag" list) and whether anything changed in Shopify.
+  If the catalogue genuinely didn't change, the alert clears on the first
+  run after the next product or image edit.
 - Anything else: re-run once before investigating; most one-off failures are
   network blips.
+
+## Keeping it switched on
+
+GitHub switches a scheduled workflow **off** after 60 days with no
+repository activity, and publishing the feed makes no commits — that is what
+froze the feed from 29 Nov to 7 Dec 2026. Three things now guard against it:
+
+- **Weekly heartbeat.** Every Monday 03:23 UTC the `keepalive` job commits
+  the current time to `heartbeat.txt`. A commit is repository activity, so
+  the 60-day clock never runs out. Only that job may write to the repository;
+  the feed build stays read-only.
+- **Freshness check.** Every run publishes `status.json` next to the feeds
+  (`built_at` = when this version was built, `changed_at` = when the Meta
+  feed last changed). If the Meta feed has been identical for more than 7
+  days, the run fails after publishing, so GitHub sends a failure email.
+  It can only fail a run that happens: if the schedule is ever switched off,
+  nothing runs and nothing fails — so if the alerts go quiet and
+  `status.json`'s `built_at` is more than a day old, look at the Actions tab.
+- **Failure emails** go to the GitHub account that last changed the schedule
+  (`cron:` lines) in `.github/workflows/build-feed.yml` — today the
+  **getpaire** account — at that account's default notification email. To
+  change where they land, sign in to GitHub as that account →
+  **Settings → Notifications** → *Default notification email*, and make
+  sure *Actions → Email* is ticked ("only failed workflows" is fine).
+
+**If the workflow is ever switched off:** Actions tab → **Build & publish
+feed** in the left sidebar → the banner *"This scheduled workflow is
+disabled"* → **Enable workflow**, then **Run workflow** once to publish a
+fresh feed. (Whoever enables it becomes the person who gets failure emails.)
 
 ## The Google Merchant Center feed
 
@@ -99,7 +135,7 @@ The same build also publishes a **supplemental feed for Google Merchant
 Center** (account 288154111):
 
 ```
-https://ny1k.github.io/paire-meta-feed/feed_google.xml
+https://getpaire.github.io/paire-meta-feed/feed_google.xml
 ```
 
 It keeps **one** main image per colour — not the Meta feed's per-size
@@ -133,9 +169,6 @@ normal and expected.
 - **Do not** give the Shopify app any scope beyond `read_products` (scopes
   live on the app version in the Dev Dashboard). The generator refuses to
   run if its access can write to the store.
-- The schedule note: GitHub pauses hourly schedules if the repository sees no
-  activity for 60 days. Pressing **Run workflow** (or any commit) wakes it up
-  again — worth doing after long quiet periods.
 
 ## Config knobs (top of `generate_feed.py`)
 

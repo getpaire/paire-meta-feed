@@ -2,13 +2,18 @@ name: Build & publish feed
 
 on:
   schedule:
-    - cron: "7 * * * *"   # hourly, at 7 minutes past (avoids top-of-hour congestion)
-  workflow_dispatch: {}    # the manual "Run workflow" button
+    - cron: "7 * * * *"    # hourly, at 7 minutes past (GitHub runs schedules on a best-effort basis)
+    - cron: "23 3 * * 1"   # weekly heartbeat, Mondays 03:23 UTC (see the keepalive job)
+  workflow_dispatch:       # the manual "Run workflow" button
+    inputs:
+      heartbeat:
+        description: "Also commit the weekly heartbeat now (tests the keep-alive)"
+        type: boolean
+        default: false
 
+# Read-only unless a job asks for more below.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Never let two runs overwrite each other; never cancel a publish in flight.
 concurrency:
@@ -18,6 +23,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      stale: ${{ steps.fresh.outputs.stale }}
+      unchanged_days: ${{ steps.fresh.outputs.unchanged_days }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +47,11 @@ jobs:
           SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
         run: python generate_feed.py
 
+      - id: pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Stage site
         run: |
           mkdir -p _site
@@ -44,9 +59,13 @@ jobs:
           cp feed_google.xml _site/feed_google.xml
           echo '<!doctype html><title>Paire feeds</title><p>Meta: <a href="feed.xml">feed.xml</a> &middot; Google: <a href="feed_google.xml">feed_google.xml</a>' > _site/index.html
 
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
+      # Writes _site/status.json and decides whether the Meta feed has been
+      # identical for more than 7 days (checked after publishing, below).
+      - name: Freshness check
+        id: fresh
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: python freshness_check.py _site
 
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -55,9 +74,39 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Fail if the Meta feed has not changed for over 7 days
+        if: needs.build.outputs.stale == 'true'
+        run: |
+          echo "::error::The Meta feed has been identical for ${{ needs.build.outputs.unchanged_days }} days. It was still published, but Shopify data may not be coming through: check the Generate feed log and recent changes in Shopify."
+          exit 1
+
+  # GitHub switches scheduled workflows off after 60 days without repository
+  # activity, and publishing to Pages makes no commits. A small weekly commit
+  # is repository activity, so the schedule never reaches 60 quiet days.
+  keepalive:
+    if: github.event.schedule == '23 3 * * 1' || inputs.heartbeat
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Commit the weekly heartbeat
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > heartbeat.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add heartbeat.txt
+          git commit -m "Weekly heartbeat: keeps GitHub from switching the schedule off"
+          git pull --rebase origin main
+          git push origin HEAD:main
