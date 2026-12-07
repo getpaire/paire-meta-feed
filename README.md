@@ -117,10 +117,13 @@ froze the feed from 29 Nov to 7 Dec 2026. Three things now guard against it:
   It can only fail a run that happens: if the schedule is ever switched off,
   nothing runs and nothing fails — so if the alerts go quiet and
   `status.json`'s `built_at` is more than a day old, look at the Actions tab.
-- **Failure emails** go to the GitHub account that last changed the schedule
-  (`cron:` lines) in `.github/workflows/build-feed.yml` — today the
-  **getpaire** account — at that account's default notification email. To
-  change where they land, sign in to GitHub as that account →
+- **Failure emails** go to the GitHub account that last switched the
+  workflow on or last changed its schedule (`cron:` lines) in
+  `.github/workflows/build-feed.yml`, whichever happened last — today the
+  **getpaire** account (it switched the workflow off and on again on
+  7 Dec 2026) — at that account's default notification email. Make any
+  commit that changes the `cron:` lines as getpaire, or the emails move to
+  whoever made it. To change where they land, sign in to GitHub as getpaire →
   **Settings → Notifications** → *Default notification email*, and make
   sure *Actions → Email* is ticked ("only failed workflows" is fine).
 
