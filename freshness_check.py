@@ -7,11 +7,13 @@ the one published last time and compares it with the feed.xml just built:
 - if the Meta feed changed, the clock restarts now;
 - if it is identical, the clock keeps running from when it last changed;
 - if it has been identical for more than STALE_DAYS, it reports stale=true and
-  the workflow fails AFTER publishing, so GitHub emails a failure alert.
+  the workflow adds a yellow note to the run AFTER publishing. Since 21 Dec
+  2026 that is a note only, never a failure email: the catalogue often goes a
+  week or more without a photo or label change.
 
 It only helps when the workflow actually runs: if GitHub switches the
-schedule off, nothing runs and nothing fails. The weekly heartbeat job in the
-workflow is what stops GitHub switching it off.
+schedule off, nothing runs at all. The weekly heartbeat job in the workflow is
+what stops GitHub switching it off.
 
 Usage (from the workflow, after generate_feed.py):
     PAGES_URL=https://<owner>.github.io/<repo> python freshness_check.py _site

@@ -60,7 +60,7 @@ jobs:
           echo '<!doctype html><title>Paire feeds</title><p>Meta: <a href="feed.xml">feed.xml</a> &middot; Google: <a href="feed_google.xml">feed_google.xml</a>' > _site/index.html
 
       # Writes _site/status.json and decides whether the Meta feed has been
-      # identical for more than 7 days (checked after publishing, below).
+      # identical for more than 7 days (noted after publishing, below).
       - name: Freshness check
         id: fresh
         env:
@@ -84,11 +84,12 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Fail if the Meta feed has not changed for over 7 days
+      # A note in the log only, never a failure email (since 21 Dec 2026): the
+      # catalogue often goes a week or more without a photo or label change.
+      - name: Note if the Meta feed has not changed for over 7 days
         if: needs.build.outputs.stale == 'true'
         run: |
-          echo "::error::The Meta feed has been identical for ${{ needs.build.outputs.unchanged_days }} days. It was still published, but Shopify data may not be coming through: check the Generate feed log and recent changes in Shopify."
-          exit 1
+          echo "::warning::The Meta feed has been identical for ${{ needs.build.outputs.unchanged_days }} days. It was still published. If photos or labels did change in Shopify since then, check the Generate feed log."
 
   # GitHub switches scheduled workflows off after 60 days without repository
   # activity, and publishing to Pages makes no commits. A small weekly commit

@@ -91,12 +91,6 @@ the log. The common causes:
   **Settings → Secrets and variables → Actions** → update
   `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`. (If the app was
   uninstalled, reinstall it from the app's Home page first.)
-- **"The Meta feed has been identical for N days"** — the freshness check.
-  The feed *was* published, but it hasn't changed in over a week, which is
-  unusual for a live catalogue. Check the **Generate feed** step's log
-  (item counts, "needs a tag" list) and whether anything changed in Shopify.
-  If the catalogue genuinely didn't change, the alert clears on the first
-  run after the next product or image edit.
 - Anything else: re-run once before investigating; most one-off failures are
   network blips.
 
@@ -104,19 +98,23 @@ the log. The common causes:
 
 GitHub switches a scheduled workflow **off** after 60 days with no
 repository activity, and publishing the feed makes no commits — that is what
-froze the feed from 29 Nov to 7 Dec 2026. Three things now guard against it:
+froze the feed from 29 Nov to 7 Dec 2026. What keeps it running, and what
+shows you how it is doing:
 
 - **Weekly heartbeat.** Every Monday 03:23 UTC the `keepalive` job commits
   the current time to `heartbeat.txt`. A commit is repository activity, so
   the 60-day clock never runs out. Only that job may write to the repository;
   the feed build stays read-only.
-- **Freshness check.** Every run publishes `status.json` next to the feeds
+- **Freshness record.** Every run publishes `status.json` next to the feeds
   (`built_at` = when this version was built, `changed_at` = when the Meta
   feed last changed). If the Meta feed has been identical for more than 7
-  days, the run fails after publishing, so GitHub sends a failure email.
-  It can only fail a run that happens: if the schedule is ever switched off,
-  nothing runs and nothing fails — so if the alerts go quiet and
-  `status.json`'s `built_at` is more than a day old, look at the Actions tab.
+  days, the run adds a yellow note ("The Meta feed has been identical for N
+  days") but still succeeds, so no email is sent. (Until 21 Dec 2026 it
+  failed the run and emailed; the catalogue often goes a week or more
+  without a photo or label change, so those emails were false alarms.)
+  If the schedule is ever switched off, nothing runs at all and nothing
+  tells you — so if `status.json`'s `built_at` is more than a day old, look
+  at the Actions tab.
 - **Failure emails** go to the GitHub account that last switched the
   workflow on or last changed its schedule (`cron:` lines) in
   `.github/workflows/build-feed.yml`, whichever happened last — today the
